@@ -22,6 +22,12 @@ pipeline {
             }
         }
 
+        stage('Security Scan') {
+            steps {
+                sh 'trivy image --exit-code 1 --severity HIGH,CRITICAL nexus-academy:${BUILD_NUMBER}'
+            }
+        }
+
         stage('Django System Check') {
             steps {
                 sh '''
