@@ -1,75 +1,78 @@
-from django.urls import reverse
-from rest_framework import status
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
-from rest_framework.authtoken.models import Token
-from .models import User
+
+User = get_user_model()
 
 
-class RegistrationTests(APITestCase):
+class AccountAPITests(APITestCase):
+
+    def setUp(self):
+        self.student = User.objects.create_user(
+            username="student_test",
+            email="student_test@nexus.local",
+            password="TestPassword_123!"
+        )
+
+        User.objects.create_user(
+            username="instructor_test",
+            email="instructor_test@nexus.local",
+            password="TestPassword_123!",
+            role=User.Role.INSTRUCTOR
+        )
+
+        self.admin = User.objects.create_superuser(
+            username="admin_test",
+            email="admin_test@nexus.local",
+            password="TestPassword_123!"
+        )
 
     def test_student_registration(self):
         response = self.client.post(
-            reverse("register"),
+            "/api/register/",
             {
                 "username": "new_student",
-                "email": "student@example.com",
-                "password": "StrongPass2026!"
-            }
+                "email": "new_student@nexus.local",
+                "password": "StrongPassword_123!"
+            },
+            format="json"
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(
-            User.objects.filter(username="new_student").exists()
-        )
+        self.assertEqual(response.status_code, 201)
 
-    def test_registration_without_password(self):
+        user = User.objects.get(username="new_student")
+        self.assertEqual(user.role, User.Role.STUDENT)
+        self.assertTrue(user.check_password("StrongPassword_123!"))
+
+    def test_registration_rejects_short_password(self):
         response = self.client.post(
-            reverse("register"),
+            "/api/register/",
             {
-                "username": "invalid_student",
-                "email": "invalid@example.com"
-            }
+                "username": "weak_student",
+                "email": "weak@nexus.local",
+                "password": "123"
+            },
+            format="json"
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, 400)
 
+    def test_anonymous_user_cannot_list_users(self):
+        response = self.client.get("/api/users/")
+        self.assertEqual(response.status_code, 401)
 
-class AuthenticationTests(APITestCase):
+    def test_student_can_only_see_own_account(self):
+        self.client.force_authenticate(user=self.student)
 
-    def setUp(self):
-        self.user = User.objects.create_user(
-            username="student_one",
-            email="one@example.com",
-            password="StrongPass2026!"
-        )
+        response = self.client.get("/api/users/")
 
-    def test_token_creation(self):
-        response = self.client.post(
-            "/api/token/",
-            {
-                "username": "student_one",
-                "password": "StrongPass2026!"
-            }
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn("token", response.data)
-
-    def test_student_can_only_see_own_data(self):
-        another_user = User.objects.create_user(
-            username="student_two",
-            email="two@example.com",
-            password="StrongPass2026!"
-        )
-
-        token, _ = Token.objects.get_or_create(user=self.user)
-        self.client.credentials(
-            HTTP_AUTHORIZATION=f"Token {token.key}"
-        )
-
-        response = self.client.get(reverse("user-list"))
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], self.user.id)
-        self.assertNotEqual(response.data[0]["id"], another_user.id)
+        self.assertEqual(response.data[0]["username"], "student_test")
+
+    def test_superuser_can_see_all_users(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get("/api/users/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 3)

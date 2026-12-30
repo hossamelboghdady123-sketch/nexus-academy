@@ -8,6 +8,14 @@ pipeline {
             }
         }
 
+        stage('Frontend Build') {
+            steps {
+                dir('frontend') {
+                    sh """docker run --rm -v "$WORKSPACE/frontend:/app" -w /app node:22-alpine sh -c "npm ci && npm run build" """
+                }
+            }
+        }
+
         stage('Build Docker Image') {
             steps {
                 sh 'docker build -t nexus-academy:${BUILD_NUMBER} .'
@@ -80,7 +88,7 @@ pipeline {
                       -e DB_HOST="$DB_CONTAINER" \
                       -e DB_PORT=5432 \
                       nexus-academy:${BUILD_NUMBER} \
-                      python manage.py test accounts -v 2
+                      python manage.py test -v 2
                 '''
             }
         }
