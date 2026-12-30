@@ -67,7 +67,7 @@ pipeline {
                       -e POSTGRES_DB=nexus_academy \
                       -e POSTGRES_USER=ci_user \
                       -e POSTGRES_PASSWORD=ci-only-password \
-                      postgres:13
+                      postgres:16
 
                     READY=0
                     for i in $(seq 1 30); do
